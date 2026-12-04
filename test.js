@@ -1604,3 +1604,61 @@ test('multiple flags retain empty values', (t) => {
   t.alike(cmd.flags.name, ['', '', 'other'])
   t.alike(cmd.flags.n, ['', '', 'other'])
 })
+
+test('multiple flags retain indices across inline and separate values', (t) => {
+  const cases = [
+    { input: ['--name=', '-n', 'x'], values: ['', 'x'], indices: [0, 2] },
+    { input: ['--verbose', '--name=', '-n', 'x'], values: ['', 'x'], indices: [1, 3] },
+    {
+      input: ['--verbose', '-n', '', '--name=x', '-n', ''],
+      values: ['', 'x', ''],
+      indices: [2, 3, 5]
+    },
+    {
+      input: ['--verbose', '--name', '', '--name=x', '--name', ''],
+      values: ['', 'x', ''],
+      indices: [2, 3, 5]
+    },
+    {
+      input: ['--verbose', '--name=', '--name=x', '--name='],
+      values: ['', 'x', ''],
+      indices: [1, 2, 3]
+    },
+    { input: ['--name=', '--name=x'], values: ['', 'x'], indices: [0, 1] }
+  ]
+
+  for (const { input, values, indices } of cases) {
+    const cmd = command('test', flag('--verbose'), flag('--name|-n <value>').multiple())
+
+    t.is(cmd.parse(input, { run: false, bails: false }), cmd)
+    t.alike(cmd.flags.name, values)
+    t.alike(cmd.flags.n, values)
+    t.alike(cmd.indices.flags.name, indices)
+    t.alike(cmd.indices.flags.n, indices)
+    t.is(cmd.flags.verbose, input.includes('--verbose'))
+    t.is(cmd.indices.flags.verbose, input.includes('--verbose') ? 0 : undefined)
+  }
+})
+
+test('multiple inline flags retain canonical and alias indices', (t) => {
+  const cmd = command('test', flag('--verbose'), flag('--item-name|-i <value>').multiple())
+
+  t.is(cmd.parse(['--verbose', '--item-name=', '-i', 'x'], { run: false, bails: false }), cmd)
+  t.alike(cmd.flags.itemName, ['', 'x'])
+  t.alike(cmd.flags.i, ['', 'x'])
+  t.alike(cmd.indices.flags.itemName, [1, 3])
+  t.alike(cmd.indices.flags['item-name'], [1, 3])
+  t.alike(cmd.indices.flags.i, [1, 3])
+})
+
+test('single inline flags retain scalar indices', (t) => {
+  const cmd = command('test', flag('--verbose'), flag('--name|-n <value>'))
+
+  t.is(cmd.parse(['--verbose', '--name=', '-n', 'x'], { run: false, bails: false }), cmd)
+  t.is(cmd.flags.name, 'x')
+  t.is(cmd.flags.n, 'x')
+  t.is(cmd.indices.flags.name, 3)
+  t.is(cmd.indices.flags.n, 3)
+  t.is(cmd.flags.verbose, true)
+  t.is(cmd.indices.flags.verbose, 0)
+})
