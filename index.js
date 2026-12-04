@@ -45,7 +45,7 @@ class Parser {
 
       if (this.multi && this.multi.length) {
         const name = this.multi.pop()
-        r.flag = { long: false, name, value: '' }
+        r.flag = { long: false, name, value: null }
         return r
       }
 
@@ -65,7 +65,7 @@ class Parser {
         if (j === -1) j = a.length
         const inverse = a.startsWith('--no-')
         const name = inverse ? a.slice(5, j) : a.slice(2, j)
-        const value = a.slice(j + 1)
+        const value = j < a.length ? a.slice(j + 1) : null
         r.flag = { long: true, name, value, inverse }
         return r
       }
@@ -582,7 +582,7 @@ class Command {
     }
 
     if (def.boolean === false) {
-      if (flag.value) {
+      if (flag.value !== null) {
         if (def.valueChoices && !def.valueChoices.includes(flag.value)) {
           return createBail(this, 'INVALID_FLAG', flag, null)
         }
@@ -590,20 +590,29 @@ class Command {
         const value = def.multi ? (this.flags[def.name] || []).concat(flag.value) : flag.value
         this.flags[def.name] = value
         if (def.aliases[1]) this.flags[def.aliases[1]] = value
-        def.aliases.forEach((e) => {
-          this.indices.flags[e] = parser.lasti
-        })
-        if (!def.aliases.includes(def.name)) this.indices.flags[def.name] = parser.lasti
+        if (def.multi) {
+          def.aliases.forEach((e) => {
+            this.indices.flags[e] = (this.indices.flags[e] || []).concat(parser.lasti)
+          })
+          if (!def.aliases.includes(def.name)) {
+            this.indices.flags[def.name] = (this.indices.flags[def.name] || []).concat(parser.lasti)
+          }
+        } else {
+          def.aliases.forEach((e) => {
+            this.indices.flags[e] = parser.lasti
+          })
+          if (!def.aliases.includes(def.name)) this.indices.flags[def.name] = parser.lasti
+        }
         return null
       }
 
       const next = parser.next()
-      const argless = next === null || !next.arg
+      const argless = next === null || next.arg === null
       if (def.valueRequired && argless && !def.hasDefault) {
         return createBail(this, 'INVALID_FLAG', flag, null)
       }
 
-      const nextValue = !next?.arg && def.hasDefault ? def.value : next?.arg
+      const nextValue = argless && def.hasDefault ? def.value : next?.arg
       if (def.valueChoices && !def.valueChoices.includes(nextValue)) {
         return createBail(this, 'INVALID_FLAG', flag, null)
       }
