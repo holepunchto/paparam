@@ -28,6 +28,16 @@ class Parser {
     this.command = null
   }
 
+  save() {
+    return { i: this.i, lasti: this.lasti, multi: this.multi && [...this.multi] }
+  }
+
+  restore(state) {
+    this.i = state.i
+    this.lasti = state.lasti
+    this.multi = state.multi
+  }
+
   rest() {
     const rest = this.argv.slice(this.i)
     this.lasti = this.i
@@ -274,11 +284,14 @@ class Command {
         continue
       }
 
-      if (n.arg && c._interspersed() && c.positionals.length === c._definedArgs.length) {
-        if (c._getCommand(n.arg) === null) {
-          c._onrestargs([n.arg], p.lasti)
-          continue
-        }
+      if (
+        n.arg !== null &&
+        c._interspersed() &&
+        c.positionals.length === c._definedArgs.length &&
+        (c._definedArgs.length > 0 || c.rest !== null || c._getCommand(n.arg) === null)
+      ) {
+        c._onrestargs([n.arg], p.lasti)
+        continue
       }
 
       if (n.arg && c._definedArgs.length > 0) {
@@ -298,6 +311,17 @@ class Command {
 
       p.i--
       bail = c._onrest(p.rest(), p)
+    }
+
+    if (
+      bail === null &&
+      c._interspersed() &&
+      c.rest === null &&
+      c._definedArgs.length > 0 &&
+      c.positionals.length === c._definedArgs.length
+    ) {
+      c.rest = []
+      c.indices.rest = input.length
     }
 
     if (c !== this && !c.parent) c.parent = this
@@ -610,8 +634,14 @@ class Command {
         return null
       }
 
+      const state = parser.save()
       const next = parser.next()
       const argless = next === null || !next.arg
+
+      // A flag, or `--` and what follows it, is not the value of this flag, so
+      // it's parsed again in turn.
+      if (next !== null && next.arg === null) parser.restore(state)
+
       if (def.valueRequired && argless && !def.hasDefault) {
         return createBail(this, 'INVALID_FLAG', flag, null)
       }
@@ -674,7 +704,7 @@ class Command {
       this.indices.rest = index
     }
 
-    this.rest.push(...args)
+    for (const arg of args) this.rest.push(arg)
   }
 
   _onrest(rest, parser) {

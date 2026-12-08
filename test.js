@@ -274,6 +274,47 @@ test('command with interspersed rest arguments bails on unknown flags among them
   t.exception(() => cmd.parse(['val', 'some', '--other']), /UNKNOWN_FLAG: other/)
 })
 
+test('command with interspersed rest arguments keeps empty values', (t) => {
+  const cmd = command('test', flag('--verbose', 'Test flag'), rest('[...rest]').interspersed())
+  cmd.parse(['first', '', '--verbose', 'last'])
+  t.plan(2)
+  t.ok(cmd.flags.verbose)
+  t.alike(cmd.rest, ['first', '', 'last'])
+})
+
+test('command with interspersed rest arguments only selects a child command first', (t) => {
+  const cmd = command('test', rest('[...rest]').interspersed(), command('child'))
+  t.plan(3)
+  cmd.parse(['first', 'child'], { run: false })
+  t.absent(cmd.current, 'a child name among the rest arguments is a rest argument')
+  t.alike(cmd.rest, ['first', 'child'])
+  cmd.parse(['child'], { run: false })
+  t.is(cmd.current.name, 'child')
+})
+
+test('command with interspersed rest arguments has empty rest once its args are given', (t) => {
+  const cmd = command('test', arg('<arg>', 'Test argument'), rest('[...rest]').interspersed())
+  cmd.parse(['val'])
+  t.plan(2)
+  t.alike(cmd.rest, [])
+  t.is(cmd.indices.rest, 1)
+})
+
+test('flag with optional value leaves a following flag or -- to be parsed', (t) => {
+  const cmd = command(
+    'test',
+    flag('--label [value]', 'Test flag with optional value'),
+    flag('--verbose', 'Test flag'),
+    rest('[...rest]').interspersed()
+  )
+  t.plan(3)
+  cmd.parse(['--label', '--verbose'])
+  t.ok(cmd.flags.verbose)
+  cmd.parse(['first', '--label', '--', 'last', '--verbose'])
+  t.alike(cmd.rest, ['first', 'last', '--verbose'])
+  t.ok(!cmd.flags.verbose)
+})
+
 test('command with header', (t) => {
   const hd = 'Test command header'
   const cmd = command('test', header(hd))
