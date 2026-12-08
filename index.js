@@ -28,6 +28,16 @@ class Parser {
     this.command = null
   }
 
+  save() {
+    return { i: this.i, lasti: this.lasti, multi: this.multi && [...this.multi] }
+  }
+
+  restore(state) {
+    this.i = state.i
+    this.lasti = state.lasti
+    this.multi = state.multi
+  }
+
   rest() {
     const rest = this.argv.slice(this.i)
     this.lasti = this.i
@@ -252,6 +262,7 @@ class Command {
     while (bail === null) {
       if (
         c._definedRest !== null &&
+        !c._definedRest.flags &&
         c.positionals.length === c._definedArgs.length &&
         c._definedArgs.length > 0
       ) {
@@ -265,6 +276,21 @@ class Command {
 
       if (n.flag) {
         bail = c._onflag(n.flag, p)
+        continue
+      }
+
+      if (n.rest && c._interspersed()) {
+        c._onrestargs(n.rest, p.lasti)
+        continue
+      }
+
+      if (
+        n.arg !== null &&
+        c._interspersed() &&
+        c.positionals.length === c._definedArgs.length &&
+        (c._definedArgs.length > 0 || c.rest !== null || c._getCommand(n.arg) === null)
+      ) {
+        c._onrestargs([n.arg], p.lasti)
         continue
       }
 
@@ -285,6 +311,16 @@ class Command {
 
       p.i--
       bail = c._onrest(p.rest(), p)
+    }
+
+    if (
+      bail === null &&
+      c._interspersed() &&
+      c.rest === null &&
+      c.positionals.length === c._definedArgs.length
+    ) {
+      c.rest = []
+      c.indices.rest = input.length
     }
 
     if (c !== this && !c.parent) c.parent = this
@@ -597,8 +633,14 @@ class Command {
         return null
       }
 
+      const state = parser.save()
       const next = parser.next()
       const argless = next === null || !next.arg
+
+      // A flag, or `--` and what follows it, is not the value of this flag, so
+      // it's parsed again in turn.
+      if (next !== null && next.arg === null) parser.restore(state)
+
       if (def.valueRequired && argless && !def.hasDefault) {
         return createBail(this, 'INVALID_FLAG', flag, null)
       }
@@ -647,6 +689,21 @@ class Command {
     this.indices.args[def.name] = parser.lasti
 
     return null
+  }
+
+  _interspersed() {
+    return this._definedRest !== null && this._definedRest.flags
+  }
+
+  _onrestargs(args, index) {
+    if (args.length === 0) return
+
+    if (this.rest === null) {
+      this.rest = []
+      this.indices.rest = index
+    }
+
+    for (const arg of args) this.rest.push(arg)
   }
 
   _onrest(rest, parser) {
@@ -757,6 +814,14 @@ class Rest {
     this.help = help
     this.description = description
     this.hintText = ''
+    this.flags = false
+  }
+
+  // Keep parsing the flags of the command among the rest arguments, up to a
+  // `--` after which every argument is a rest argument.
+  interspersed() {
+    this.flags = true
+    return this
   }
 
   // Extended, free-form help for the rest arguments (see Flag.hint).

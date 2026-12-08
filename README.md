@@ -298,6 +298,7 @@ Defines rest arguments that are captured after all flags and named arguments.
 
 - **Returns**:
   - `<Rest>`: A modifier that configures the command to capture additional arguments not explicitly defined.
+  - `rest.interspersed()` to keep parsing the flags of the command among the rest arguments, rather than capturing everything after the first rest argument as it is. Everything after `--` is still captured as rest arguments, such as values that start with `-`. `cmd.indices.rest` is then the index of the first rest argument.
   - `rest.hint(text)` to add extended, free-form help text for the rest arguments.
 
 ### `validate(validator, description)`
