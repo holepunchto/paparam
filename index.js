@@ -252,6 +252,7 @@ class Command {
     while (bail === null) {
       if (
         c._definedRest !== null &&
+        !c._definedRest.flags &&
         c.positionals.length === c._definedArgs.length &&
         c._definedArgs.length > 0
       ) {
@@ -266,6 +267,18 @@ class Command {
       if (n.flag) {
         bail = c._onflag(n.flag, p)
         continue
+      }
+
+      if (n.rest && c._interspersed()) {
+        c._onrestargs(n.rest, p.lasti)
+        continue
+      }
+
+      if (n.arg && c._interspersed() && c.positionals.length === c._definedArgs.length) {
+        if (c._getCommand(n.arg) === null) {
+          c._onrestargs([n.arg], p.lasti)
+          continue
+        }
       }
 
       if (n.arg && c._definedArgs.length > 0) {
@@ -649,6 +662,21 @@ class Command {
     return null
   }
 
+  _interspersed() {
+    return this._definedRest !== null && this._definedRest.flags
+  }
+
+  _onrestargs(args, index) {
+    if (args.length === 0) return
+
+    if (this.rest === null) {
+      this.rest = []
+      this.indices.rest = index
+    }
+
+    this.rest.push(...args)
+  }
+
   _onrest(rest, parser) {
     if (this._definedRest === null && this._strictArgs) {
       return createBail(this, 'UNKNOWN_ARG', null, {
@@ -757,6 +785,14 @@ class Rest {
     this.help = help
     this.description = description
     this.hintText = ''
+    this.flags = false
+  }
+
+  // Keep parsing the flags of the command among the rest arguments, up to a
+  // `--` after which every argument is a rest argument.
+  interspersed() {
+    this.flags = true
+    return this
   }
 
   // Extended, free-form help for the rest arguments (see Flag.hint).
