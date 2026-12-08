@@ -300,6 +300,17 @@ test('command with interspersed rest arguments has empty rest once its args are 
   t.is(cmd.indices.rest, 1)
 })
 
+test('command with interspersed rest arguments has empty rest when it declares no args', (t) => {
+  const cmd = command('test', flag('--verbose', 'Test flag'), rest('[...rest]').interspersed())
+  t.plan(4)
+  cmd.parse(['--verbose'])
+  t.alike(cmd.rest, [], 'no rest arguments given')
+  t.is(cmd.indices.rest, 1)
+  cmd.parse(['--verbose', '--'])
+  t.alike(cmd.rest, [], 'rest separator given without rest arguments')
+  t.is(cmd.indices.rest, 2)
+})
+
 test('flag with optional value leaves a following flag or -- to be parsed', (t) => {
   const cmd = command(
     'test',

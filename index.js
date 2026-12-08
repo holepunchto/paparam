@@ -317,7 +317,6 @@ class Command {
       bail === null &&
       c._interspersed() &&
       c.rest === null &&
-      c._definedArgs.length > 0 &&
       c.positionals.length === c._definedArgs.length
     ) {
       c.rest = []
